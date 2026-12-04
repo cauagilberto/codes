@@ -1,0 +1,423 @@
+====================================================================================================
+EVIDÊNCIAS DE EXECUÇÃO — HelpDesk-TCP | Redes de Computadores | A4
+====================================================================================================
+Gerado em : 04/12/2026 20:14:33 +0000
+Ambiente  : Python 3.12.3 | Linux 6.18.44-fc-v1252
+Servidor  : python3 servidor.py --host 127.0.0.1 --port 9090   (processo independente)
+Clientes  : dois processos independentes de cliente.py (A e B) conectados SIMULTANEAMENTE,
+            mais um cliente D (processo real encerrado à força) e um cliente de baixo nível (socket bruto).
+Método    : gerado por script de teste automatizado (testar_local.py) que executa os programas REAIS servidor.py e
+            cliente.py como processos independentes e envia as linhas aos clientes via stdin (elas aparecem após o
+            prompt 'helpdesk> '). Terminais 1, 2, 3, 5 e 7 = saída bruta dos processos, sem edição. Terminais 4 e 6 =
+            log do próprio script (sockets brutos). Cada código de status esperado foi verificado automaticamente.
+
+MAPA PARA A RUBRICA
+  C04 (AUTH/401)      -> Terminal 2 e 3: comandos antes do AUTH recebem 401; A autenticado não autentica B (isolamento).
+  C05 (CRUD)          -> Terminal 2 e 3: OPEN, LIST, UPDATE, DELETE; alterações de um cliente visíveis ao outro.
+  C06 (QUIT/status)   -> 200, 201, 400, 401, 404 todos exercitados; QUIT encerra A e B com 200.
+  C07 (validação)     -> 400 para: comando desconhecido, parâmetro ausente, prioridade/status/id inválidos,
+                         parâmetro em excesso, JSON inválido, mensagem vazia (Terminais 2, 3 e 4).
+  C08 (concorrência)  -> A, B e conexão ociosa conectados juntos; OPEN simultâneo (barreira) com IDs distintos.
+  C09 (Lock)          -> Terminal 6: consistência sob carga (8 conexões x 25 OPEN => 200 IDs únicos e sequenciais).
+                         A exclusão mútua em si está no código: RepositorioChamados usa 'with self._lock:' em todo acesso.
+  C10 (rede)          -> Terminal 1/4: EOF (b''), corte no meio da mensagem, RST (ConnectionResetError), cliente morto.
+  C11 (recursos)      -> 'socket fechado' em toda sessão; Ctrl+C no servidor encerra sem traceback (final do Terminal 1).
+  C03 (framing)       -> Terminal 4: fragmentação (1 byte/send), aglutinação (2 msgs/send), quadro de ~200 KB.
+
+LINHA DO TEMPO DOS COMANDOS (ordem real de execução nos dois clientes; t = segundos desde o início do teste)
+  t=+  0.26s  A> LIST                                                                   -> 401 UNAUTHORIZED
+  t=+  0.27s  A> OPEN "x" ALTA y                                                        -> 401 UNAUTHORIZED
+  t=+  0.28s  A> UPDATE 1 CONCLUIDO                                                     -> 401 UNAUTHORIZED
+  t=+  0.29s  A> DELETE 1                                                               -> 401 UNAUTHORIZED
+  t=+  0.30s  A> FOO                                                                    -> 400 BAD_REQUEST
+  t=+  0.31s  A> AUTH aluno senha_errada                                                -> 401 UNAUTHORIZED
+  t=+  0.32s  A> AUTH aluno                                                             -> 400 BAD_REQUEST
+  t=+  0.33s  A> AUTH aluno redes2026                                                   -> 200 OK
+  t=+  0.34s  B> LIST                                                                   -> 401 UNAUTHORIZED
+  t=+  0.35s  B> AUTH tecnico tcpip                                                     -> 200 OK
+  t=+  0.36s  A> LIST                                                                   -> 200 OK
+  t=+  0.38s  A> OPEN "Impressora do lab 3 nao imprime" ALTA Papel atolado e erro no pa -> 201 CREATED
+  t=+  0.39s  B> OPEN "Wi-Fi instavel na biblioteca" MEDIA Queda de sinal a cada 10 min -> 201 CREATED
+  t=+  0.40s  A> OPEN "Trocar mouse" BAIXA Mouse com duplo clique                       -> 201 CREATED
+  t=+  0.41s  A> OPEN "Paralelo A" BAIXA enviado ao mesmo tempo que o B                 -> 201 CREATED
+  t=+  0.41s  B> OPEN "Paralelo B" BAIXA enviado ao mesmo tempo que o A                 -> 201 CREATED
+  t=+  0.42s  B> LIST                                                                   -> 200 OK
+  t=+  0.43s  B> UPDATE 1 EM_ANDAMENTO                                                  -> 200 OK
+  t=+  0.44s  A> LIST EM_ANDAMENTO                                                      -> 200 OK
+  t=+  0.45s  A> UPDATE 1 CONCLUIDO                                                     -> 200 OK
+  t=+  0.46s  A> UPDATE 99 CONCLUIDO                                                    -> 404 NOT_FOUND
+  t=+  0.47s  B> DELETE 3                                                               -> 200 OK
+  t=+  0.48s  B> DELETE 3                                                               -> 404 NOT_FOUND
+  t=+  0.49s  A> LIST                                                                   -> 200 OK
+  t=+  0.50s  A> OPEN "Sem descricao" ALTA                                              -> 400 BAD_REQUEST
+  t=+  0.51s  A> OPEN "Prioridade invalida" URGENTE desc                                -> 400 BAD_REQUEST
+  t=+  0.52s  A> UPDATE 2 FINALIZADO                                                    -> 400 BAD_REQUEST
+  t=+  0.53s  B> UPDATE abc ABERTO                                                      -> 400 BAD_REQUEST
+  t=+  0.54s  B> DELETE                                                                 -> 400 BAD_REQUEST
+  t=+  0.55s  B> LIST XYZ                                                               -> 400 BAD_REQUEST
+  t=+  0.56s  B> UPDATE 2 ABERTO sobrando                                               -> 400 BAD_REQUEST
+  t=+  0.57s  B> PING                                                                   -> 200 OK
+  t=+  2.08s  D> AUTH admin ifes2026                                                    -> 200 OK
+  t=+  2.40s  A> LIST                                                                   -> 200 OK
+  t=+  2.41s  A> QUIT                                                                   -> 200 OK
+  t=+  2.43s  B> QUIT                                                                   -> 200 OK
+
+====================================================================================================
+TERMINAL 1 — SERVIDOR  (python3 servidor.py)   [saída completa do processo, de 'escutando' até o Ctrl+C]
+====================================================================================================
+2026-12-04 20:14:30,958 [INFO] [MainThread] Servidor HelpDesk-TCP escutando em 127.0.0.1:9090 (Ctrl+C para encerrar)
+2026-12-04 20:14:30,969 [INFO] [cliente-44764] Cliente conectado: 127.0.0.1:44764
+2026-12-04 20:14:31,021 [INFO] [cliente-44768] Cliente conectado: 127.0.0.1:44768
+2026-12-04 20:14:31,076 [INFO] [cliente-44774] Cliente conectado: 127.0.0.1:44774
+2026-12-04 20:14:31,082 [INFO] [cliente-44768] [-] LIST -> 401 UNAUTHORIZED
+2026-12-04 20:14:31,093 [INFO] [cliente-44768] [-] OPEN -> 401 UNAUTHORIZED
+2026-12-04 20:14:31,103 [INFO] [cliente-44768] [-] UPDATE -> 401 UNAUTHORIZED
+2026-12-04 20:14:31,113 [INFO] [cliente-44768] [-] DELETE -> 401 UNAUTHORIZED
+2026-12-04 20:14:31,124 [INFO] [cliente-44768] [-] FOO -> 400 BAD_REQUEST
+2026-12-04 20:14:31,134 [INFO] [cliente-44768] [-] AUTH -> 401 UNAUTHORIZED
+2026-12-04 20:14:31,144 [INFO] [cliente-44768] [-] AUTH -> 400 BAD_REQUEST
+2026-12-04 20:14:31,155 [INFO] [cliente-44768] [aluno] AUTH -> 200 OK
+2026-12-04 20:14:31,165 [INFO] [cliente-44774] [-] LIST -> 401 UNAUTHORIZED
+2026-12-04 20:14:31,176 [INFO] [cliente-44774] [tecnico] AUTH -> 200 OK
+2026-12-04 20:14:31,186 [INFO] [cliente-44768] [aluno] LIST -> 200 OK
+2026-12-04 20:14:31,197 [INFO] [cliente-44768] [aluno] OPEN -> 201 CREATED
+2026-12-04 20:14:31,207 [INFO] [cliente-44774] [tecnico] OPEN -> 201 CREATED
+2026-12-04 20:14:31,217 [INFO] [cliente-44768] [aluno] OPEN -> 201 CREATED
+2026-12-04 20:14:31,228 [INFO] [cliente-44774] [tecnico] OPEN -> 201 CREATED
+2026-12-04 20:14:31,228 [INFO] [cliente-44768] [aluno] OPEN -> 201 CREATED
+2026-12-04 20:14:31,238 [INFO] [cliente-44774] [tecnico] LIST -> 200 OK
+2026-12-04 20:14:31,249 [INFO] [cliente-44774] [tecnico] UPDATE -> 200 OK
+2026-12-04 20:14:31,259 [INFO] [cliente-44768] [aluno] LIST -> 200 OK
+2026-12-04 20:14:31,269 [INFO] [cliente-44768] [aluno] UPDATE -> 200 OK
+2026-12-04 20:14:31,279 [INFO] [cliente-44768] [aluno] UPDATE -> 404 NOT_FOUND
+2026-12-04 20:14:31,290 [INFO] [cliente-44774] [tecnico] DELETE -> 200 OK
+2026-12-04 20:14:31,300 [INFO] [cliente-44774] [tecnico] DELETE -> 404 NOT_FOUND
+2026-12-04 20:14:31,310 [INFO] [cliente-44768] [aluno] LIST -> 200 OK
+2026-12-04 20:14:31,320 [INFO] [cliente-44768] [aluno] OPEN -> 400 BAD_REQUEST
+2026-12-04 20:14:31,331 [INFO] [cliente-44768] [aluno] OPEN -> 400 BAD_REQUEST
+2026-12-04 20:14:31,341 [INFO] [cliente-44768] [aluno] UPDATE -> 400 BAD_REQUEST
+2026-12-04 20:14:31,351 [INFO] [cliente-44774] [tecnico] UPDATE -> 400 BAD_REQUEST
+2026-12-04 20:14:31,362 [INFO] [cliente-44774] [tecnico] DELETE -> 400 BAD_REQUEST
+2026-12-04 20:14:31,372 [INFO] [cliente-44774] [tecnico] LIST -> 400 BAD_REQUEST
+2026-12-04 20:14:31,383 [INFO] [cliente-44774] [tecnico] UPDATE -> 400 BAD_REQUEST
+2026-12-04 20:14:31,393 [INFO] [cliente-44774] [tecnico] PING -> 200 OK
+2026-12-04 20:14:31,404 [INFO] [cliente-44780] Cliente conectado: 127.0.0.1:44780
+2026-12-04 20:14:32,287 [INFO] [cliente-44780] [admin] AUTH -> 200 OK
+2026-12-04 20:14:32,303 [INFO] [cliente-44780] [admin] PING -> 200 OK
+2026-12-04 20:14:32,304 [INFO] [cliente-44780] [admin] PING -> 200 OK
+2026-12-04 20:14:32,348 [INFO] [cliente-44780] [admin] PING -> 400 BAD_REQUEST
+2026-12-04 20:14:32,349 [INFO] [cliente-44780] [admin] PING -> 200 OK
+2026-12-04 20:14:32,349 [WARNING] [cliente-44780] Mensagem inválida de 127.0.0.1:44780: JSON inválido: Expecting property name enclosed in double quotes
+2026-12-04 20:14:32,349 [WARNING] [cliente-44780] Mensagem inválida de 127.0.0.1:44780: a mensagem deve ser um objeto JSON ({...})
+2026-12-04 20:14:32,349 [WARNING] [cliente-44780] Mensagem inválida de 127.0.0.1:44780: mensagem vazia (tamanho 0)
+2026-12-04 20:14:32,350 [INFO] [cliente-44780] [admin] PING -> 200 OK
+2026-12-04 20:14:32,350 [INFO] [cliente-44780] Cliente 127.0.0.1:44780 encerrou a conexão (EOF detectado)
+2026-12-04 20:14:32,350 [INFO] [cliente-44780] Sessão de 127.0.0.1:44780 finalizada; socket fechado
+2026-12-04 20:14:32,350 [INFO] [cliente-44796] Cliente conectado: 127.0.0.1:44796
+2026-12-04 20:14:32,550 [WARNING] [cliente-44796] Mensagem inválida de 127.0.0.1:44796: conexão encerrada no meio de uma mensagem (10 de 100 bytes)
+2026-12-04 20:14:32,551 [INFO] [cliente-44796] Sessão de 127.0.0.1:44796 finalizada; socket fechado
+2026-12-04 20:14:32,551 [INFO] [cliente-44812] Cliente conectado: 127.0.0.1:44812
+2026-12-04 20:14:32,551 [INFO] [cliente-44812] [admin] AUTH -> 200 OK
+2026-12-04 20:14:32,551 [WARNING] [cliente-44812] Conexão interrompida abruptamente por 127.0.0.1:44812: [Errno 104] Connection reset by peer
+2026-12-04 20:14:32,551 [INFO] [cliente-44812] Sessão de 127.0.0.1:44812 finalizada; socket fechado
+2026-12-04 20:14:32,551 [INFO] [cliente-44818] Cliente conectado: 127.0.0.1:44818
+2026-12-04 20:14:32,551 [WARNING] [cliente-44818] Mensagem inválida de 127.0.0.1:44818: tamanho declarado (2147483647) excede 1048576
+2026-12-04 20:14:32,552 [INFO] [cliente-44818] Sessão de 127.0.0.1:44818 finalizada; socket fechado
+2026-12-04 20:14:32,904 [INFO] [cliente-44826] Cliente conectado: 127.0.0.1:44826
+2026-12-04 20:14:32,906 [INFO] [cliente-44826] [admin] AUTH -> 200 OK
+2026-12-04 20:14:32,917 [INFO] [cliente-44826] Cliente 127.0.0.1:44826 encerrou a conexão (EOF detectado)
+2026-12-04 20:14:32,917 [INFO] [cliente-44826] Sessão de 127.0.0.1:44826 finalizada; socket fechado
+2026-12-04 20:14:33,219 [INFO] [cliente-44768] [aluno] LIST -> 200 OK
+2026-12-04 20:14:33,229 [INFO] [cliente-44768] [aluno] QUIT -> 200 OK
+2026-12-04 20:14:33,231 [INFO] [cliente-44768] Cliente 127.0.0.1:44768 encerrou a sessão com QUIT
+2026-12-04 20:14:33,231 [INFO] [cliente-44768] Sessão de 127.0.0.1:44768 finalizada; socket fechado
+2026-12-04 20:14:33,246 [INFO] [cliente-44774] [tecnico] QUIT -> 200 OK
+2026-12-04 20:14:33,251 [INFO] [cliente-44774] Cliente 127.0.0.1:44774 encerrou a sessão com QUIT
+2026-12-04 20:14:33,251 [INFO] [cliente-44774] Sessão de 127.0.0.1:44774 finalizada; socket fechado
+2026-12-04 20:14:33,266 [INFO] [cliente-44764] Cliente 127.0.0.1:44764 encerrou a conexão (EOF detectado)
+2026-12-04 20:14:33,266 [INFO] [cliente-44764] Sessão de 127.0.0.1:44764 finalizada; socket fechado
+2026-12-04 20:14:33,685 [INFO] [MainThread] Servidor encerrado pelo usuário (Ctrl+C).
+
+====================================================================================================
+TERMINAL 2 — CLIENTE A  (python3 cliente.py)   [usuário: aluno]
+====================================================================================================
+Conectado ao servidor HelpDesk-TCP em 127.0.0.1:9090
+
+Comandos disponíveis (use aspas duplas em valores com espaços):
+  AUTH <usuario> <senha>
+  OPEN "<titulo>" <BAIXA|MEDIA|ALTA> <descricao>
+  LIST [ABERTO|EM_ANDAMENTO|CONCLUIDO]
+  UPDATE <id> <ABERTO|EM_ANDAMENTO|CONCLUIDO>
+  DELETE <id>
+  QUIT
+  HELP   (ajuda local; não envia nada ao servidor)
+helpdesk> LIST
+
+[401 UNAUTHORIZED] Autenticação necessária: execute AUTH <usuario> <senha> antes de LIST
+helpdesk> OPEN "x" ALTA y
+
+[401 UNAUTHORIZED] Autenticação necessária: execute AUTH <usuario> <senha> antes de OPEN
+helpdesk> UPDATE 1 CONCLUIDO
+
+[401 UNAUTHORIZED] Autenticação necessária: execute AUTH <usuario> <senha> antes de UPDATE
+helpdesk> DELETE 1
+
+[401 UNAUTHORIZED] Autenticação necessária: execute AUTH <usuario> <senha> antes de DELETE
+helpdesk> FOO
+
+[400 BAD_REQUEST] Comando desconhecido: 'FOO'. Válidos: AUTH, OPEN, LIST, UPDATE, DELETE, QUIT
+helpdesk> AUTH aluno senha_errada
+
+[401 UNAUTHORIZED] Credenciais inválidas
+helpdesk> AUTH aluno
+
+[400 BAD_REQUEST] parâmetro obrigatório ausente: 'senha'
+helpdesk> AUTH aluno redes2026
+
+[200 OK] Autenticado como 'aluno'
+helpdesk> LIST
+
+[200 OK] 0 chamado(s) encontrado(s)
+  (lista vazia)
+helpdesk> OPEN "Impressora do lab 3 nao imprime" ALTA Papel atolado e erro no painel
+
+[201 CREATED] Chamado #1 criado com sucesso
+  id: 1
+  titulo: Impressora do lab 3 nao imprime
+  descricao: Papel atolado e erro no painel
+  prioridade: ALTA
+  status: ABERTO
+  autor: aluno
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> OPEN "Trocar mouse" BAIXA Mouse com duplo clique
+
+[201 CREATED] Chamado #3 criado com sucesso
+  id: 3
+  titulo: Trocar mouse
+  descricao: Mouse com duplo clique
+  prioridade: BAIXA
+  status: ABERTO
+  autor: aluno
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> OPEN "Paralelo A" BAIXA enviado ao mesmo tempo que o B
+
+[201 CREATED] Chamado #5 criado com sucesso
+  id: 5
+  titulo: Paralelo A
+  descricao: enviado ao mesmo tempo que o B
+  prioridade: BAIXA
+  status: ABERTO
+  autor: aluno
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> LIST EM_ANDAMENTO
+
+[200 OK] 1 chamado(s) encontrado(s)
+  ID    TÍTULO                                  PRIORIDADE  STATUS        AUTOR     CRIADO EM                
+  1     Impressora do lab 3 nao imprime         ALTA        EM_ANDAMENTO  aluno     2026-12-04T20:14:31+00:00
+helpdesk> UPDATE 1 CONCLUIDO
+
+[200 OK] Chamado #1 atualizado para CONCLUIDO
+  id: 1
+  titulo: Impressora do lab 3 nao imprime
+  descricao: Papel atolado e erro no painel
+  prioridade: ALTA
+  status: CONCLUIDO
+  autor: aluno
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> UPDATE 99 CONCLUIDO
+
+[404 NOT_FOUND] Chamado #99 não encontrado
+helpdesk> LIST
+
+[200 OK] 4 chamado(s) encontrado(s)
+  ID    TÍTULO                                  PRIORIDADE  STATUS        AUTOR     CRIADO EM                
+  1     Impressora do lab 3 nao imprime         ALTA        CONCLUIDO     aluno     2026-12-04T20:14:31+00:00
+  2     Wi-Fi instavel na biblioteca            MEDIA       ABERTO        tecnico   2026-12-04T20:14:31+00:00
+  4     Paralelo B                              BAIXA       ABERTO        tecnico   2026-12-04T20:14:31+00:00
+  5     Paralelo A                              BAIXA       ABERTO        aluno     2026-12-04T20:14:31+00:00
+helpdesk> OPEN "Sem descricao" ALTA
+
+[400 BAD_REQUEST] parâmetro obrigatório ausente: 'descricao'
+helpdesk> OPEN "Prioridade invalida" URGENTE desc
+
+[400 BAD_REQUEST] valor inválido para 'prioridade': use um de BAIXA, MEDIA, ALTA
+helpdesk> UPDATE 2 FINALIZADO
+
+[400 BAD_REQUEST] valor inválido para 'novo_status': use um de ABERTO, EM_ANDAMENTO, CONCLUIDO
+helpdesk> LIST
+
+[200 OK] 4 chamado(s) encontrado(s)
+  ID    TÍTULO                                  PRIORIDADE  STATUS        AUTOR     CRIADO EM                
+  1     Impressora do lab 3 nao imprime         ALTA        CONCLUIDO     aluno     2026-12-04T20:14:31+00:00
+  2     Wi-Fi instavel na biblioteca            MEDIA       ABERTO        tecnico   2026-12-04T20:14:31+00:00
+  4     Paralelo B                              BAIXA       ABERTO        tecnico   2026-12-04T20:14:31+00:00
+  5     Paralelo A                              BAIXA       ABERTO        aluno     2026-12-04T20:14:31+00:00
+helpdesk> QUIT
+
+[200 OK] Sessão encerrada. Até logo!
+
+====================================================================================================
+TERMINAL 3 — CLIENTE B  (python3 cliente.py)   [usuário: tecnico]
+====================================================================================================
+Conectado ao servidor HelpDesk-TCP em 127.0.0.1:9090
+
+Comandos disponíveis (use aspas duplas em valores com espaços):
+  AUTH <usuario> <senha>
+  OPEN "<titulo>" <BAIXA|MEDIA|ALTA> <descricao>
+  LIST [ABERTO|EM_ANDAMENTO|CONCLUIDO]
+  UPDATE <id> <ABERTO|EM_ANDAMENTO|CONCLUIDO>
+  DELETE <id>
+  QUIT
+  HELP   (ajuda local; não envia nada ao servidor)
+helpdesk> LIST
+
+[401 UNAUTHORIZED] Autenticação necessária: execute AUTH <usuario> <senha> antes de LIST
+helpdesk> AUTH tecnico tcpip
+
+[200 OK] Autenticado como 'tecnico'
+helpdesk> OPEN "Wi-Fi instavel na biblioteca" MEDIA Queda de sinal a cada 10 minutos
+
+[201 CREATED] Chamado #2 criado com sucesso
+  id: 2
+  titulo: Wi-Fi instavel na biblioteca
+  descricao: Queda de sinal a cada 10 minutos
+  prioridade: MEDIA
+  status: ABERTO
+  autor: tecnico
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> OPEN "Paralelo B" BAIXA enviado ao mesmo tempo que o A
+
+[201 CREATED] Chamado #4 criado com sucesso
+  id: 4
+  titulo: Paralelo B
+  descricao: enviado ao mesmo tempo que o A
+  prioridade: BAIXA
+  status: ABERTO
+  autor: tecnico
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> LIST
+
+[200 OK] 5 chamado(s) encontrado(s)
+  ID    TÍTULO                                  PRIORIDADE  STATUS        AUTOR     CRIADO EM                
+  1     Impressora do lab 3 nao imprime         ALTA        ABERTO        aluno     2026-12-04T20:14:31+00:00
+  2     Wi-Fi instavel na biblioteca            MEDIA       ABERTO        tecnico   2026-12-04T20:14:31+00:00
+  3     Trocar mouse                            BAIXA       ABERTO        aluno     2026-12-04T20:14:31+00:00
+  4     Paralelo B                              BAIXA       ABERTO        tecnico   2026-12-04T20:14:31+00:00
+  5     Paralelo A                              BAIXA       ABERTO        aluno     2026-12-04T20:14:31+00:00
+helpdesk> UPDATE 1 EM_ANDAMENTO
+
+[200 OK] Chamado #1 atualizado para EM_ANDAMENTO
+  id: 1
+  titulo: Impressora do lab 3 nao imprime
+  descricao: Papel atolado e erro no painel
+  prioridade: ALTA
+  status: EM_ANDAMENTO
+  autor: aluno
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> DELETE 3
+
+[200 OK] Chamado #3 removido permanentemente
+  id: 3
+  titulo: Trocar mouse
+  descricao: Mouse com duplo clique
+  prioridade: BAIXA
+  status: ABERTO
+  autor: aluno
+  criado_em: 2026-12-04T20:14:31+00:00
+  atualizado_em: 2026-12-04T20:14:31+00:00
+helpdesk> DELETE 3
+
+[404 NOT_FOUND] Chamado #3 não encontrado
+helpdesk> UPDATE abc ABERTO
+
+[400 BAD_REQUEST] o parâmetro 'id' deve ser um número inteiro
+helpdesk> DELETE
+
+[400 BAD_REQUEST] parâmetro obrigatório ausente: 'id'
+helpdesk> LIST XYZ
+
+[400 BAD_REQUEST] valor inválido para 'filtro_status': use um de ABERTO, EM_ANDAMENTO, CONCLUIDO
+helpdesk> UPDATE 2 ABERTO sobrando
+
+[400 BAD_REQUEST] Parâmetros não reconhecidos para UPDATE: extras
+helpdesk> PING
+
+[200 OK] PONG
+helpdesk> QUIT
+
+[200 OK] Sessão encerrada. Até logo!
+
+====================================================================================================
+TERMINAL 4 — CLIENTE DE BAIXO NÍVEL (socket bruto) — framing, mensagens inválidas e desconexões
+====================================================================================================
+Cliente de baixo nível (socket bruto, framing escrito à parte) conectado ao mesmo servidor enquanto A e B seguem conectados.
+T1) Fragmentação: um AUTH válido enviado 1 BYTE POR VEZ (send com pausa de 15 ms)
+    enviados 59 bytes em 59 segmentos -> resposta: {"status":200,"status_texto":"OK","mensagem":"Autenticado como 'admin'"}
+T2) Aglutinação: duas mensagens PING coladas em UM único sendall()
+    resposta 1: {"status":200,"status_texto":"OK","mensagem":"PONG"}
+    resposta 2: {"status":200,"status_texto":"OK","mensagem":"PONG"}
+T3) Quadro grande: requisição de ~200 KB (campo 'padding' desconhecido => 400, mas o quadro inteiro é consumido)
+    enviados 200035 bytes -> resposta: {"status":400,"status_texto":"BAD_REQUEST","mensagem":"Parâmetros não reconhecidos para PING: padding"}
+    PING seguinte (fluxo continua sincronizado) -> {"status":200,"status_texto":"OK","mensagem":"PONG"}
+T4) JSON inválido dentro de um quadro íntegro
+    -> {"status":400,"status_texto":"BAD_REQUEST","mensagem":"Mensagem inválida: JSON inválido: Expecting property name enclosed in double quotes"}
+    JSON que não é objeto ([1,2,3]) -> {"status":400,"status_texto":"BAD_REQUEST","mensagem":"Mensagem inválida: a mensagem deve ser um objeto JSON ({...})"}
+T5) Mensagem vazia (cabeçalho com tamanho 0)
+    -> {"status":400,"status_texto":"BAD_REQUEST","mensagem":"Mensagem inválida: mensagem vazia (tamanho 0)"}
+    PING seguinte -> 200 (a sessão sobreviveu à mensagem vazia)
+T6) Cliente morre NO MEIO de uma mensagem (cabeçalho diz 100 bytes, só 10 chegam, e fecha)
+    socket fechado pelo cliente; veja no log do servidor: 'conexão encerrada no meio de uma mensagem'
+T7) Cliente derruba a conexão com RST (SO_LINGER 0) logo após autenticar
+    RST enviado; veja no log do servidor o tratamento da interrupção abrupta
+T8) Tamanho declarado absurdo (2 GiB): servidor responde 400 e encerra a sessão, sem alocar memória
+    -> {"status":400,"status_texto":"BAD_REQUEST","mensagem":"Mensagem inválida: tamanho declarado (2147483647) excede 1048576"}
+    o servidor fechou a conexão (recv() == b'' no cliente)
+
+====================================================================================================
+TERMINAL 5 — CLIENTE SEM SERVIDOR (ConnectionRefusedError tratado, sem traceback)
+====================================================================================================
+$ python3 cliente.py --port 9099   (nenhum servidor escutando nesta porta)
+Erro: conexão recusada em 127.0.0.1:9099. O servidor está ativo?
+[código de saída: 1]
+
+====================================================================================================
+TERMINAL 6 — TESTE DE ESTRESSE (thread-safety do repositório)
+====================================================================================================
+Instância separada do servidor em 127.0.0.1:9091 (para IDs começarem do 1)
+8 conexões simultâneas x 25 comandos OPEN = 200 requisições em 0.02 s
+IDs retornados: 200 | IDs distintos: 200 | conjunto == {1..200}: sim
+LIST final no servidor: 200 chamado(s) -> contagem consistente com as 200 criações
+
+====================================================================================================
+TERMINAL 7 — CLIENTE D (processo real encerrado com kill -9 após AUTH)
+====================================================================================================
+Conectado ao servidor HelpDesk-TCP em 127.0.0.1:9090
+
+Comandos disponíveis (use aspas duplas em valores com espaços):
+  AUTH <usuario> <senha>
+  OPEN "<titulo>" <BAIXA|MEDIA|ALTA> <descricao>
+  LIST [ABERTO|EM_ANDAMENTO|CONCLUIDO]
+  UPDATE <id> <ABERTO|EM_ANDAMENTO|CONCLUIDO>
+  DELETE <id>
+  QUIT
+  HELP   (ajuda local; não envia nada ao servidor)
+helpdesk> AUTH admin ifes2026
+
+[200 OK] Autenticado como 'admin'
+helpdesk> 
+
+====================================================================================================
+RESUMO AUTOMÁTICO DE COBERTURA
+====================================================================================================
+  Comandos válidos testados: AUTH, DELETE, LIST, OPEN, PING, QUIT, UPDATE  (+ FOO, inválido de propósito -> 400)
+  Códigos de status vistos : 200, 201, 400, 401, 404
+  Conexões atendidas       : 8 no servidor principal (A, B, 1 ociosa, D e 4 de baixo nível) — sem traceback
+  Servidor após Ctrl+C     : código de saída 0
+  Resultado                : TODAS AS VERIFICAÇÕES PASSARAM
