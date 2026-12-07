@@ -122,7 +122,7 @@ def executar_menu(cliente: ClienteHelpDesk) -> None:
                 # TODO (C12): Colete o `id` inteiro do chamado e envie o comando `CONSULTAR`.
                 # print("TODO: Implementar opção 4 (CONSULTAR)")
                 texto_id = input("ID do chamado: ").strip()
-                if texto_id.isacii() and texto_id.isdigit():
+                if texto_id.isascii() and texto_id.isdigit():
                     exibir_resposta(cliente.requisitar({"comando": "CONSULTAR", "id": int(texto_id)}))
                 else:
                     print("ID inválido: informe um número inteiro. ")
@@ -133,10 +133,10 @@ def executar_menu(cliente: ClienteHelpDesk) -> None:
                 texto_id = input("ID do chamado: ").strip()
                 acao = input("Ação: 1=ATUALIZAR 2=FECHAR 3=DELETE (remover): ").strip
                 requisicao = None
-                if not (texto_id.isacii() and texto_id.isdigit()):
+                if not (texto_id.isascii() and texto_id.isdigit()):
                     print("ID inválido: informe um número inteiro.")
                 elif acao == "1":
-                    novo_status = input("Novo status (ABERTO, EM_ANDAMENTO, CONCLUIDO): ").strip
+                    novo_status = input("Novo status (ABERTO, EM_ANDAMENTO, CONCLUIDO): ").strip()
                     resolucao = input("Resolucao (opicional): ").strip()
                     requisicao = {"comando": "ATUALIZAR", "id": int(texto_id), "status": novo_status}
                     if resolucao: 
@@ -151,7 +151,7 @@ def executar_menu(cliente: ClienteHelpDesk) -> None:
                 else:
                     print("Ação inválida: escolha 1, 2 ou 3.")
                 if requisicao is not None:
-                    exibir_resposta(cliente.requisitar()/requisicao)
+                    exibir_resposta(cliente.requisitar(requisicao))
 
             elif opcao == "6":
                 resp = cliente.requisitar({"comando": "PING"})

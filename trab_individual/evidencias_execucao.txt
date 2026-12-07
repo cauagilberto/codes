@@ -1,0 +1,45 @@
+=== INÍCIO DOS TESTES HELPDESK-TCP ===
+Servidor iniciado em 127.0.0.1:35021
+[OK] PING -> {'status': 200, 'status_texto': 'OK', 'mensagem': 'PONG'}
+Cliente 1 (cli) e Cliente 2 (cli2) conectados simultaneamente ao servidor
+[OK] (sem AUTH) OPEN -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de OPEN
+[OK] (sem AUTH) CRIAR -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de CRIAR
+[OK] (sem AUTH) LIST -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de LIST
+[OK] (sem AUTH) CONSULTAR -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de CONSULTAR
+[OK] (sem AUTH) UPDATE -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de UPDATE
+[OK] (sem AUTH) DELETE -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de DELETE
+[OK] (sem AUTH) LIST -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de LIST
+[OK] (senha errada) AUTH -> 401 UNAUTHORIZED: Credenciais inválidas
+[OK] (senha ausente) AUTH -> 400 BAD_REQUEST: AUTH exige 'usuario' e 'senha' (texto não vazio)
+[OK] (AUTH ok) AUTH -> 200 OK: Autenticado como 'aluno'
+[OK] (cli autenticado, cli2 NÃO) LIST -> 401 UNAUTHORIZED: Autenticação necessária: execute AUTH antes de LIST
+[OK] (AUTH ok) AUTH -> 200 OK: Autenticado como 'tecnico'
+[OK] (lista vazia) LIST -> 200 OK: 0 chamado(s) encontrado(s)
+[OK] (OPEN) OPEN -> 201 CREATED: Chamado #1 criado com sucesso
+[OK] (CRIAR) CRIAR -> 201 CREATED: Chamado #2 criado com sucesso
+[OK] (OPEN do cli2) OPEN -> 201 CREATED: Chamado #3 criado com sucesso
+[OK] (cli2 vê chamados do cli) LIST -> 200 OK: 3 chamado(s) encontrado(s)
+[OK] (UPDATE do cli) UPDATE -> 200 OK: Chamado #1 atualizado para EM_ANDAMENTO
+[OK] (cli2 vê a mudança do cli) CONSULTAR -> 200 OK: Chamado #1 encontrado
+[OK] (filtro de status) LISTAR -> 200 OK: 1 chamado(s) encontrado(s)
+[OK] (CONSULTAR inexistente) CONSULTAR -> 404 NOT_FOUND: Chamado #99 não encontrado
+[OK] (UPDATE) UPDATE -> 200 OK: Chamado #1 atualizado para CONCLUIDO
+[OK] (UPDATE inexistente) UPDATE -> 404 NOT_FOUND: Chamado #99 não encontrado
+[OK] (FECHAR) FECHAR -> 200 OK: Chamado #2 atualizado para FECHADO
+[OK] (FECHAR inexistente) FECHAR -> 404 NOT_FOUND: Chamado #99 não encontrado
+[OK] (DELETE pelo cli2) DELETE -> 200 OK: Chamado #3 removido permanentemente
+[OK] (DELETE repetido) DELETE -> 404 NOT_FOUND: Chamado #3 não encontrado
+[OK] (LIST após DELETE) LIST -> 200 OK: 2 chamado(s) encontrado(s)
+[OK] (comando desconhecido) FOO -> 400 BAD_REQUEST: Comando desconhecido: 'FOO'. Válidos: AUTH, OPEN/CRIAR, LIST/LISTAR, CONSULTAR, UPDATE/ATUALIZAR, FECHAR, DELETE, QUIT/SAIR, PING
+[OK] (sem campo comando) <sem comando> -> 400 BAD_REQUEST: Campo 'comando' ausente ou vazio
+[OK] (prioridade inválida) OPEN -> 400 BAD_REQUEST: Prioridade inválida: use BAIXA, MEDIA ou ALTA
+[OK] (descrição ausente) OPEN -> 400 BAD_REQUEST: OPEN exige 'titulo', 'descricao' e 'prioridade' (texto não vazio)
+[OK] (status inválido) UPDATE -> 400 BAD_REQUEST: Status inválido: use ABERTO, EM_ANDAMENTO ou CONCLUIDO
+[OK] (id não numérico) UPDATE -> 400 BAD_REQUEST: UPDATE exige o parâmetro 'id' (número inteiro)
+[OK] (id ausente) DELETE -> 400 BAD_REQUEST: DELETE exige o parâmetro 'id' (número inteiro)
+[OK] (filtro inválido) LIST -> 400 BAD_REQUEST: Filtro de status inválido: use ABERTO, EM_ANDAMENTO ou CONCLUIDO (ou FECHADO)
+[OK] OPEN com descrição de 70000 caracteres (> 64 KB) -> 201 Chamado #4 criado com sucesso
+[OK] cli2 consultou o mesmo chamado e recebeu os 70000 caracteres intactos
+[OK] LIST devolveu uma resposta de ~70611 caracteres (> 64 KB) -> 200 3 chamado(s) encontrado(s)
+[OK] cli2 QUIT -> 200 OK: Sessão encerrada. Até logo!
+=== TESTES CONCLUÍDOS COM SUCESSO ===

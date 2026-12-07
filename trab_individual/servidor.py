@@ -89,7 +89,7 @@ class RepositorioChamados:
         # TODO (C06 / C10): Use `with self._lock:` para consultar o chamado.
         # raise NotImplementedError("Implemente RepositorioChamados.consultar()")
         with self._lock:
-            chamado = self._chamados(chamado_id)
+            chamado = self._chamados.get(chamado_id)
             return dict(chamado) if chamado is not None else None
 
     def atualizar(
@@ -103,7 +103,7 @@ class RepositorioChamados:
         # raise NotImplementedError("Implemente RepositorioChamados.atualizar()")
         with self._lock:
             chamado = self._chamados.get(chamado_id)
-            if chamado is not None:
+            if chamado is None:
                 return None
             chamado["status"] = novo_status
             if resolucao is not None:
@@ -225,7 +225,7 @@ class ServidorHelpDesk:
                 )
                 enviar_mensagem(conn, resposta)
                 if encerrar:
-                    logger.info("Cliente %s:%d encerrou a sessão (QUIT/SAIR)", addr[0], addr[1], exc)
+                    logger.info("Cliente %s:%d encerrou a sessão (QUIT/SAIR)", addr[0], addr[1])
                     break
         except (ConnectionResetError, BrokenPipeError, TimeoutError) as exc:
             logger.warning("Conexão interrompida com %s:%d: %s", addr[0], addr[1], exc)
