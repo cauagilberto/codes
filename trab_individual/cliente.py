@@ -15,22 +15,6 @@ from typing import Any, Dict
 
 from protocolo import ErroProtocolo, enviar_mensagem, receber_mensagem
 
-HOST_PADRAO = "127.0.0.1"
-PORTA_PADRAO = 9090
-TIMEOUT_PADRAO = 10.0 
-
-PROMPT = "HP> "
-
-PARAMETROS: Dict[str, tuple] = {
-    "AUTH" : ("usuario", "senha"),
-    "OPEN" : ("titulo", "prioridade", "descricao"),
-    "LIST" : ("filtro_status"),
-    "UPDATE" : ("id", "novo_status"),
-    "DELETE" : ("id",),
-    "QUIT" : (),
-    "PING" : ()
-}
-
 class ClienteHelpDesk:
     """Encapsula a conexão TCP de um cliente com o servidor HelpDesk-TCP."""
 
@@ -48,6 +32,13 @@ class ClienteHelpDesk:
         sock.settimeout(self.timeout)
         try:
             sock.connect((self.host, self.port))
+        except ConnectionRefusedError:
+            sock.close()
+            raise
+        except OSError as exc:
+            sock.close()
+            print(f"Erro de rede ao conectar em {self.host}: {self.port}: {exc}", file=sys.stderr)
+            sys.exit(1)
         except BaseException:
             sock.close()
             raise
@@ -66,7 +57,7 @@ class ClienteHelpDesk:
         enviar_mensagem(self.sock, payload)
         resposta = receber_mensagem(self.sock)
         if resposta is None:
-            raise ConnectionError("O servidor encerrou a conexão")
+            raise ConnectionError("O servidor encerrou a conexão inesperadamente (EOF)")
         return resposta
 
     def fechar(self) -> None:
@@ -110,19 +101,57 @@ def executar_menu(cliente: ClienteHelpDesk) -> None:
             elif opcao == "2":
                 # TODO (C12): Colete `titulo`, `descricao` e `prioridade` e envie o comando `CRIAR`.
                 # print("TODO: Implementar opção 2 (CRIAR)")
-                usuario = input
+                titulo = input("Título: ").strip()
+                descricao = input("Descricao: ").strip()
+                prioridade = input("Prioridade (BAIXA, MEDIA, ALTA): ").strip()
+                resp = cliente.requisitar(
+                    {"comando": "CRIAR", "titulo": titulo, "descricao": descricao, "prioridade": prioridade}
+                )
+                exibir_resposta(resp)
 
             elif opcao == "3":
                 # TODO (C12): Colete filtro opcional de status e envie o comando `LISTAR`.
-                print("TODO: Implementar opção 3 (LISTAR)")
+                # print("TODO: Implementar opção 3 (LISTAR)")
+                filtro = input("Filtrar por status (ABERTO, EM_ANDAMENTO, CONCLUIDO; Enter = todos): ").strip()
+                requisicao = {"comando": "LISTAR"}
+                if filtro:
+                    requisicao["filtro_status"] = filtro
+                exibir_resposta(cliente.requisitar(requisicao))
 
             elif opcao == "4":
                 # TODO (C12): Colete o `id` inteiro do chamado e envie o comando `CONSULTAR`.
-                print("TODO: Implementar opção 4 (CONSULTAR)")
+                # print("TODO: Implementar opção 4 (CONSULTAR)")
+                texto_id = input("ID do chamado: ").strip()
+                if texto_id.isacii() and texto_id.isdigit():
+                    exibir_resposta(cliente.requisitar({"comando": "CONSULTAR", "id": int(texto_id)}))
+                else:
+                    print("ID inválido: informe um número inteiro. ")
 
             elif opcao == "5":
                 # TODO (C12): Colete `id`, novo `status` e `resolucao` e envie `ATUALIZAR` ou `FECHAR`.
-                print("TODO: Implementar opção 5 (ATUALIZAR/FECHAR)")
+                # print("TODO: Implementar opção 5 (ATUALIZAR/FECHAR)")
+                texto_id = input("ID do chamado: ").strip()
+                acao = input("Ação: 1=ATUALIZAR 2=FECHAR 3=DELETE (remover): ").strip
+                requisicao = None
+                if not (texto_id.isacii() and texto_id.isdigit()):
+                    print("ID inválido: informe um número inteiro.")
+                elif acao == "1":
+                    novo_status = input("Novo status (ABERTO, EM_ANDAMENTO, CONCLUIDO): ").strip
+                    resolucao = input("Resolucao (opicional): ").strip()
+                    requisicao = {"comando": "ATUALIZAR", "id": int(texto_id), "status": novo_status}
+                    if resolucao: 
+                        requisicao["resolucao"] = resolucao
+                elif acao == "2":
+                    resolucao = input("Resolucao (opicional): ").strip()
+                    requisicao = {"comando": "FECHAR", "id": int(texto_id)}
+                    if resolucao:
+                        requisicao["resolucao"] = resolucao
+                elif acao == "3":
+                    requisicao = {"comando": "DELETE", "id": int(texto_id)}
+                else:
+                    print("Ação inválida: escolha 1, 2 ou 3.")
+                if requisicao is not None:
+                    exibir_resposta(cliente.requisitar()/requisicao)
 
             elif opcao == "6":
                 resp = cliente.requisitar({"comando": "PING"})
